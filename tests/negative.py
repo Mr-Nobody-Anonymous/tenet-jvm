@@ -504,6 +504,52 @@ def primitive_checks():
         if not honest_char or forge_string_prop:
             check(f"prim: {label} with TENET_NO_PRIMITIVE_CHECK=1", b.recs, want_unchecked, {"TENET_NO_PRIMITIVE_CHECK": "1"})
 
+    # 6. Spoofed optParam cannot pass a non-defeq binder off as stripped in InductiveChecker.
+    for honest_opt, want_opt, tag in [
+        (True, 0, "honest"),
+        (False, 1, "hostile"),
+    ]:
+        b = ExportBuilder(with_nat_eq=False)
+        b.axiom("A", b.type0)
+        b.axiom("B", b.type0)
+        b.axiom("dflt", b.cnst("A"))
+        opt_ty = b.pi("a", b.type0, b.pi("_", b.bvar(0), b.type0))
+        opt_val = b.lam("a", b.type0, b.lam("d", b.bvar(0), b.bvar(1) if honest_opt else b.cnst("B")))
+        b.defn("optParam", opt_ty, opt_val)
+        wrapped = b.apps(b.cnst("optParam"), b.cnst("A"), b.cnst("dflt"))
+        i_ty = b.pi("p", wrapped, b.type0)
+        c_ty = b.pi("p", wrapped, b.app(b.cnst("I"), b.bvar(0)))
+        u_lvl = b.level_param("u")
+        sort_u = b.sort(u_lvl)
+        p_a = b.cnst("A")
+        i_n, mk_n, rec_n, u_n = b.name("I"), b.name("I.mk"), b.name("I.rec"), b.name("u")
+        # Inside (p : A):
+        #   motive : (t : I p) -> Sort u
+        #   minor  : motive (I.mk p)            [p is bvar 1 under motive]
+        #   t      : I p                        [p is bvar 2 under motive, minor]
+        #   ret    : motive t                   [motive is bvar 2, t is bvar 0]
+        motive_ty = b.pi("t", b.app(b.cnst("I"), b.bvar(0)), sort_u)
+        minor_ty = b.app(b.bvar(0), b.app(b.cnst("I.mk"), b.bvar(1)))
+        rec_ty = b.pi("p", p_a,
+                 b.pi("motive", motive_ty,
+                 b.pi("minor", minor_ty,
+                 b.pi("t", b.app(b.cnst("I"), b.bvar(2)), b.app(b.bvar(2), b.bvar(0)), "default"),
+                 "default"), "implicit"), "implicit")
+        # Rule rhs: fun {p} {motive} minor => minor
+        rule_rhs = b.lam("p", p_a,
+                   b.lam("motive", motive_ty,
+                   b.lam("minor", minor_ty, b.bvar(0), "default"), "implicit"), "implicit")
+        b.recs.append({"inductive": {
+            "ctors": [{"cidx": 0, "induct": i_n, "isUnsafe": False, "levelParams": [], "name": mk_n,
+                       "numFields": 0, "numParams": 1, "type": c_ty}],
+            "recs": [{"all": [i_n], "isUnsafe": False, "k": False, "levelParams": [u_n], "name": rec_n,
+                      "numIndices": 0, "numMinors": 1, "numMotives": 1, "numParams": 1,
+                      "rules": [{"ctor": mk_n, "nfields": 0, "rhs": rule_rhs}], "type": rec_ty}],
+            "types": [{"all": [i_n], "ctors": [mk_n], "isRec": False, "isReflexive": False, "isUnsafe": False,
+                       "levelParams": [], "name": i_n, "numIndices": 0, "numNested": 0, "numParams": 1, "type": i_ty}],
+        }})
+        check(f"ind: {tag} optParam annotation", b.recs, want_opt)
+
     return bad, total
 
 

@@ -142,13 +142,13 @@ public final class TypeChecker {
             case PI: r = inferPi(e, inferOnly); break;
             case LET: r = inferLet((Expr.Let) e, inferOnly); break;
             case NAT:
-                if (!skipPrimitives && !env.primitiveOk(Primitives.Primitive.NAT_LITERAL_TYPE)) {
+                if (!env.primitiveOk(Primitives.Primitive.NAT_LITERAL_TYPE)) {
                     throw new KernelException("a numeric literal requires Nat to be the two-constructor inductive type");
                 }
                 r = Expr.cnst(Names.NAT, List.of());
                 break;
             case STR:
-                if (!skipPrimitives && !env.primitiveOk(Primitives.Primitive.STRING_LITERAL_TYPE)) {
+                if (!env.primitiveOk(Primitives.Primitive.STRING_LITERAL_TYPE)) {
                     throw new KernelException("a string literal requires String to be reachable from Char and List");
                 }
                 r = Expr.cnst(Names.STRING, List.of());
@@ -370,7 +370,7 @@ public final class TypeChecker {
 
     private Expr reduceProj(Expr.Proj p, boolean cheapRec, boolean cheapProj) {
         Expr c = cheapProj ? whnfCore(p.struct, cheapRec, cheapProj) : whnf(p.struct);
-        if (c.kind == Expr.Kind.STR && shortcut(Primitives.Primitive.STRING_LITERAL_TYPE)) {
+        if (c.kind == Expr.Kind.STR && env.primitiveOk(Primitives.Primitive.STRING_LITERAL_TYPE)) {
             c = whnf(strLitToCtor(((Expr.StrLit) c).val));
         }
         Expr fn = c.getAppFn();
@@ -430,7 +430,7 @@ public final class TypeChecker {
             major = cheapRec ? whnfCore(major, cheapRec, cheapProj) : whnf(major);
         if (major.kind == Expr.Kind.NAT && env.primitiveOk(Primitives.Primitive.NAT_LITERAL_TYPE)) {
             major = natLitToCtor(((Expr.NatLit) major).val);
-        } else if (major.kind == Expr.Kind.STR && shortcut(Primitives.Primitive.STRING_LITERAL_TYPE)) {
+        } else if (major.kind == Expr.Kind.STR && env.primitiveOk(Primitives.Primitive.STRING_LITERAL_TYPE)) {
             major = whnf(strLitToCtor(((Expr.StrLit) major).val));
         } else major = toCtorWhenStructure(rec, major);
         Expr mfn = major.getAppFn();
@@ -849,10 +849,13 @@ public final class TypeChecker {
     }
 
     private int tryStringLitExpansion(Expr t, Expr s) {
-        if (!shortcut(Primitives.Primitive.STRING_LITERAL_TYPE)) return UNDEF;
-        if (t.kind == Expr.Kind.STR && s.kind == Expr.Kind.APP && s.getAppFn().isConstOf(stringBuilderName()))
+        if (!env.primitiveOk(Primitives.Primitive.STRING_LITERAL_TYPE)) return UNDEF;
+        Name builder = stringBuilderName();
+        if (t.kind == Expr.Kind.STR && s.kind == Expr.Kind.APP
+                && s.getAppFn() instanceof Expr.Const sc && sc.levels.isEmpty() && sc.name.equals(builder))
             return isDefEqCore(strLitToCtor(((Expr.StrLit) t).val), s) ? TRUE : FALSE;
-        if (s.kind == Expr.Kind.STR && t.kind == Expr.Kind.APP && t.getAppFn().isConstOf(stringBuilderName()))
+        if (s.kind == Expr.Kind.STR && t.kind == Expr.Kind.APP
+                && t.getAppFn() instanceof Expr.Const tc && tc.levels.isEmpty() && tc.name.equals(builder))
             return isDefEqCore(t, strLitToCtor(((Expr.StrLit) s).val)) ? TRUE : FALSE;
         return UNDEF;
     }
@@ -1006,7 +1009,7 @@ public final class TypeChecker {
     }
 
     private Expr reduceProjCore(Expr c, int idx) {
-        if (c.kind == Expr.Kind.STR && shortcut(Primitives.Primitive.STRING_LITERAL_TYPE)) {
+        if (c.kind == Expr.Kind.STR && env.primitiveOk(Primitives.Primitive.STRING_LITERAL_TYPE)) {
             c = whnf(strLitToCtor(((Expr.StrLit) c).val));
         }
         Expr fn = c.getAppFn();
