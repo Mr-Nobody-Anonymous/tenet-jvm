@@ -370,7 +370,7 @@ public final class TypeChecker {
 
     private Expr reduceProj(Expr.Proj p, boolean cheapRec, boolean cheapProj) {
         Expr c = cheapProj ? whnfCore(p.struct, cheapRec, cheapProj) : whnf(p.struct);
-        if (c.kind == Expr.Kind.STR && env.primitiveOk(Primitives.Primitive.STRING_LITERAL_TYPE)) {
+        if (c.kind == Expr.Kind.STR && shortcut(Primitives.Primitive.STRING_LITERAL_TYPE)) {
             c = whnf(strLitToCtor(((Expr.StrLit) c).val));
         }
         Expr fn = c.getAppFn();
@@ -430,7 +430,7 @@ public final class TypeChecker {
             major = cheapRec ? whnfCore(major, cheapRec, cheapProj) : whnf(major);
         if (major.kind == Expr.Kind.NAT && env.primitiveOk(Primitives.Primitive.NAT_LITERAL_TYPE)) {
             major = natLitToCtor(((Expr.NatLit) major).val);
-        } else if (major.kind == Expr.Kind.STR && env.primitiveOk(Primitives.Primitive.STRING_LITERAL_TYPE)) {
+        } else if (major.kind == Expr.Kind.STR && shortcut(Primitives.Primitive.STRING_LITERAL_TYPE)) {
             major = whnf(strLitToCtor(((Expr.StrLit) major).val));
         } else major = toCtorWhenStructure(rec, major);
         Expr mfn = major.getAppFn();
@@ -849,7 +849,8 @@ public final class TypeChecker {
     }
 
     private int tryStringLitExpansion(Expr t, Expr s) {
-        if (!env.primitiveOk(Primitives.Primitive.STRING_LITERAL_TYPE)) return UNDEF;
+        if (t.kind != Expr.Kind.STR && s.kind != Expr.Kind.STR) return UNDEF;
+        if (!shortcut(Primitives.Primitive.STRING_LITERAL_TYPE)) return UNDEF;
         Name builder = stringBuilderName();
         if (t.kind == Expr.Kind.STR && s.kind == Expr.Kind.APP
                 && s.getAppFn() instanceof Expr.Const sc && sc.levels.isEmpty() && sc.name.equals(builder))
@@ -1009,7 +1010,7 @@ public final class TypeChecker {
     }
 
     private Expr reduceProjCore(Expr c, int idx) {
-        if (c.kind == Expr.Kind.STR && env.primitiveOk(Primitives.Primitive.STRING_LITERAL_TYPE)) {
+        if (c.kind == Expr.Kind.STR && shortcut(Primitives.Primitive.STRING_LITERAL_TYPE)) {
             c = whnf(strLitToCtor(((Expr.StrLit) c).val));
         }
         Expr fn = c.getAppFn();

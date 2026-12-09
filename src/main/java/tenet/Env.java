@@ -15,7 +15,7 @@ public final class Env {
      */
     public boolean eta437 = false;
     private final Env parent;
-    // 0 unknown, 1 ok, 2 failed. Only non-null on root envs so scratch forks stay isolated.
+    // 0 unknown, 1 ok, 2 failed, 3 currently checking (prevents re-entrant loops).
     private final byte[] primitives;
 
     public Env() {
@@ -27,7 +27,7 @@ public final class Env {
         this.parent = parent;
         this.quotInitialized = parent.quotInitialized;
         this.eta437 = parent.eta437;
-        this.primitives = null;
+        this.primitives = new byte[Primitives.Primitive.values().length];
     }
 
     /** A scratch environment layered over this one; additions to it do not touch this environment. */
@@ -36,14 +36,22 @@ public final class Env {
     /** Whether a primitive constant or literal type is verified in this environment and safe to shortcut. */
     public boolean primitiveOk(Primitives.Primitive p) {
         if (!Primitives.VALIDATE) return true;
-        if (primitives == null) return Primitives.check(this, p);
         int i = p.ordinal();
-        if (primitives[i] == 0) primitives[i] = (byte) (Primitives.check(this, p) ? 1 : 2);
+        if (primitives[i] == 3) return false;
+        if (primitives[i] == 0) {
+            primitives[i] = 3;
+            byte status = 2;
+            try {
+                if (Primitives.check(this, p)) status = 1;
+            } finally {
+                primitives[i] = status;
+            }
+        }
         return primitives[i] == 1;
     }
 
     private void resetPrimitives() {
-        if (primitives != null) Arrays.fill(primitives, (byte) 0);
+        Arrays.fill(primitives, (byte) 0);
     }
 
     public Decl get(Name n) {
@@ -57,7 +65,7 @@ public final class Env {
     public void add(Decl d) {
         if (contains(d.name)) throw new KernelException("already declared: " + d.name);
         decls.put(d.name, d);
-        if (primitives != null && Primitives.affectsCache(d.name)) resetPrimitives();
+        if (Primitives.affectsCache(d.name)) resetPrimitives();
         if (journal != null) journal.add(d.name);
     }
 
